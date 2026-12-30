@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-27",
+  "preferences": {
+    "language": "zh-CN",
+    "default_format": "single_letter_multiple_choice",
+    "adaptive_pacing": true,
+    "connect_to_recsys": true,
+    "code_sync_cadence": "every_3_to_6_concepts"
+  },
+  "current": {
+    "stage": "10",
+    "last_answered_question": 34,
+    "active_question": null,
+    "active_exercise": null,
+    "active_topic": "playtest_6max_din_table_and_prepare_stage10_perf",
+    "next_code_milestone": "Playtest 6-Max DIN Attention Web Table (web_6max.py), then enter Stage 10 (PyTorch Profiler, multi-process rollout, sparse grad / MPS GPU optimization)"
+  },
+  "roadmap": [
+    {
+      "stage": "01",
+      "title": "Single-slot fold prediction, sparse grad, coalesce, SGD",
+      "status": "completed",
+      "files": ["labs/lesson.py", "labs/river.py", "tests/test_river.py"]
+    },
+    {
+      "stage": "02",
+      "title": "Multi-slot features, feature crossing, FM dot-product, and MLP",
+      "status": "completed",
+      "files": ["labs/ex02_fm.py"]
+    },
+    {
+      "stage": "03",
+      "title": "Full Texas Hold'em deck, hand evaluator, and reusable state FIDs",
+      "status": "completed",
+      "files": [
+        "poker_ai/engine/cards.py",
+        "poker_ai/engine/holdem.py",
+        "poker_ai/features/state_encoder.py",
+        "tests/test_cards.py",
+        "tests/test_holdem.py"
+      ]
+    },
+    {
+      "stage": "04",
+      "title": "Hand strength and action-probability model (Sparse + Dense + MLP)",
+      "status": "completed",
+      "files": ["poker_ai/models/poker_net.py", "docs/index.html", "tests/test_poker_net.py"]
+    },
+    {
+      "stage": "05",
+      "title": "Expected value (EV) and action-selection policy head",
+      "status": "completed",
+      "files": [
+        "poker_ai/training/opponents.py",
+        "poker_ai/training/rollout.py",
+        "labs/actor_critic.py",
+        "tests/test_training_infra.py"
+      ]
+    },
+    {
+      "stage": "06",
+      "title": "Multi-agent self-play and RL training loop",
+      "status": "completed",
+      "files": ["poker_ai/training/ppo_selfplay.py", "tests/test_ppo.py", "checkpoints/ppo_best.pt"]
+    },
+    {
+      "stage": "07",
+      "title": "Base + Opponent model and online adaptation under style shift",
+      "status": "completed",
+      "files": [
+        "poker_ai/training/opponent_stats.py",
+        "poker_ai/models/opponent_adapter.py",
+        "poker_ai/serving/cli_table.py",
+        "tests/test_opponent_stats.py"
+      ]
+    },
+    {
+      "stage": "08",
+      "title": "Mixed strategies, exploitability, and CFR intuition",
+      "status": "completed",
+      "files": ["labs/kuhn_cfr.py", "tests/test_kuhn_cfr.py"]
+    },
+    {
+      "stage": "09",
+      "title": "Local interactive poker table with live model inspection",
+      "status": "completed",
+      "files": [
+        "poker_ai/serving/web_table.py",
+        "poker_ai/serving/static/index.html",
+        "tests/test_web_table.py"
+      ]
+    },
+    {
+      "stage": "09B",
+      "title": "Multi-player 6-Max engine, nn.EmbeddingBag opponent pooling, and multi-seat table",
+      "status": "completed",
+      "files": [
+        "poker_ai/engine/multi_holdem.py",
+        "poker_ai/features/multi_state_encoder.py",
+        "labs/multi_poker_net.py",
+        "poker_ai/models/din_poker_net.py",
+        "poker_ai/training/ppo_6max.py",
+        "poker_ai/serving/web_6max.py",
+        "poker_ai/serving/static/sixmax.html",
+        "tests/test_multi_holdem.py",
+        "tests/test_multi_poker_net.py",
+        "tests/test_din_poker_net.py",
+        "tests/test_web_6max.py",
+        "checkpoints/ppo_6max_din.pt"
+      ]
+    },
+    {
+      "stage": "10",
+      "title": "Throughput profiling and sparse/GPU optimization",
+      "status": "pending",
+      "files": []
+    }
+  ],
+  "mastered": [
+    "embedding_lookup_order_and_no_dedup",
+    "embedding_weight_and_output_shapes",
+    "sparse_true_saves_grad_memory_not_table_memory",
+    "coalesce_sums_duplicate_row_gradients",
+    "learning_rate_step_size",
+    "skipping_coalesce_via_direct_accumulation_in_plain_sgd",
+    "gradient_magnitude_shrinks_as_prediction_improves",
+    "stochastic_convergence_when_weighted_gradients_cancel",
+    "online_learning_vs_full_batch_tradeoff",
+    "adding_feature_slots_for_missing_signal",
+    "multi_slot_additive_forward_and_chain_rule_backward",
+    "parameter_sharing_and_generalization",
+    "linear_additive_model_cannot_fit_opposite_interactions",
+    "explicit_cross_feature_lookup_and_combinatorial_explosion",
+    "fm_factorized_dot_product_complexity_and_generalization",
+    "zero_init_vanishing_grad_in_bilinear_interactions",
+    "mlp_needs_nonlinearity_relu",
+    "logits_vs_sigmoid_and_bce_with_logits",
+    "hands_on_lr_and_fm_pytorch_loop",
+    "multi_action_softmax_and_neg_inf_action_masking",
+    "suit_isomorphism_and_structured_poker_fids",
+    "pot_relative_action_and_bet_bucketing",
+    "hands_on_7card_evaluator_and_169_preflop_vocab",
+    "deepfm_bi_interaction_and_dual_head_pokernet",
+    "policy_gradient_sign_for_reward_maximization",
+    "actor_critic_baseline_and_detach_semantics",
+    "rl_log_diagnostics_variance_and_best_checkpoint",
+    "mean_vs_sum_gradient_scaling_with_batch_size",
+    "ppo_rollout_sampling_and_clipped_surrogate_brake",
+    "hands_on_ppo_minibatch_selfplay_training",
+    "peft_frozen_base_and_online_opponent_adaptation",
+    "cfr_regret_matching_and_average_strategy_equilibrium",
+    "deep_cfr_neural_regret_and_strategy_generalization",
+    "hands_on_embedding_bag_variable_length_pooling",
+    "din_target_attention_qkv_and_padding_mask",
+    "hands_on_din_target_attention_6max_training"
+  ],
+  "needs_review": [
+    {
+      "id": "bce_mean_batch_divisor",
+      "concept": "Default BCEWithLogitsLoss(reduction='mean') divides per-sample gradient by batch size",
+      "observed_miss": "Q8 computed (p - y) without dividing by batch size 4",
+      "clean_retests": 1,
+      "status": "active"
+    }
+  ],
+  "resolved_reviews": [
+    {
+      "id": "multi_slot_sum_care",
+      "concept": "Sum every active slot lookup before applying sigmoid",
+      "observed_miss": "Q13 only used player slot and missed bet slot",
+      "resolved_at_question": 18
+    },
+    {
+      "id": "embedding_vs_sigmoid",
+      "concept": "Embedding/Linear outputs raw logits, not probabilities; sigmoid is separate and must not be duplicated with BCEWithLogitsLoss",
+      "observed_miss": "Warmup before Q1 predicted 0.5 directly from nn.Embedding",
+      "resolved_at_question": 22
+    },
+    {
+      "id": "sgd_minus_sign",
+      "concept": "PyTorch optimizers descend (-lr * grad), so maximizing reward requires minimizing -log_prob * reward",
+      "observed_miss": "Q5 returned the gradient sign instead of negating it",
+      "resolved_at_question": 26
+    }
+  ]
+}

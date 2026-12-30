@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Poker Lab · 2-10P 统一德扑牌桌 & DIN Attention 透视</title>
+  <style>
+    :root {
+      --room: #100e0c;
+      --panel: #191612;
+      --border: rgba(208, 169, 98, 0.24);
+      --brass: #d4aa5e;
+      --ivory: #fcf9f2;
+      --ink: #1a1d21;
+      --crimson: #c62828;
+      --text: #f3ede2;
+      --muted: #9e9586;
+      --win: #4ade80;
+      --lose: #f87171;
+      --font-serif: "Iowan Old Style", "Songti SC", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 40% 20%, rgba(212,170,94,0.09), transparent 50%), var(--room);
+      color: var(--text);
+      font-family: var(--font-sans);
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 12px 22px; border-bottom: 1px solid var(--border);
+      background: rgba(16, 14, 12, 0.9);
+    }
+    .topbar h1 { font-family: var(--font-serif); font-size: 19px; color: var(--brass); letter-spacing: 0.04em; }
+    .topbar .meta { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+    .seat-switcher { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .sw-btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--muted);
+      border-radius: 7px; padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .sw-btn:hover { border-color: var(--brass); color: var(--text); }
+    .sw-btn.active { background: linear-gradient(135deg, #c89d4e, #8f6923); color: #171107; border-color: #f3d284; }
+
+    .wrap {
+      max-width: 1420px; margin: 0 auto; padding: 16px;
+      display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(290px, 0.70fr); gap: 18px;
+    }
+    .arena { display: flex; flex-direction: column; gap: 14px; }
+
+    .table-stage { position: relative; width: 100%; height: 660px; user-select: none; }
+    .felt-shell {
+      position: absolute; inset: 74px 124px 70px 124px; padding: 15px; border-radius: 220px;
+      background: linear-gradient(145deg, #3f2c1b, #191109 60%, #2d1f12);
+      border: 1px solid rgba(212, 170, 94, 0.42);
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.72), inset 0 2px 3px rgba(255, 228, 174, 0.22);
+    }
+    .felt {
+      position: relative; width: 100%; height: 100%; border-radius: 204px;
+      background:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.014) 0 2px, transparent 2px 6px),
+        radial-gradient(ellipse at 50% 48%, #21785a 0%, #114e3a 56%, #08281e 100%);
+      box-shadow: inset 0 0 48px rgba(0,0,0,0.68);
+    }
+    .felt::before {
+      content: ""; position: absolute; inset: 16px; border-radius: 188px;
+      border: 1px solid rgba(212, 170, 94, 0.24); pointer-events: none;
+    }
+
+    .board-center {
+      position: absolute; left: 50%; top: 49%; transform: translate(-50%, -50%);
+      z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .street-bar {
+      display: flex; align-items: center; gap: 10px;
+      font-family: var(--font-mono); font-size: 11px; color: rgba(243,237,226,0.75);
+      letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    .street-bar .st { color: #8ee5be; font-weight: 700; }
+
+    .chip-disc {
+      width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+      background: radial-gradient(circle, #fef3c7 0 4px, transparent 4.5px), repeating-conic-gradient(#1d4ed8 0 30deg, #eff6ff 30deg 60deg);
+      border: 1.5px solid #93c5fd; box-shadow: 0 2px 5px rgba(0,0,0,0.55);
+    }
+    .chip-disc.gold { background: radial-gradient(circle, #fffbeb 0 4px, transparent 4.5px), repeating-conic-gradient(#b45309 0 30deg, #fef3c7 30deg 60deg); border-color: #fde68a; }
+    .chip-disc.red { background: radial-gradient(circle, #fee2e2 0 4px, transparent 4.5px), repeating-conic-gradient(#b91c1c 0 30deg, #fef2f2 30deg 60deg); border-color: #fca5a5; }
+    .pot-chip-pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 4px 6px; border-radius: 999px;
+      background: rgba(7, 13, 10, 0.84); border: 1px solid rgba(212, 170, 94, 0.55);
+      font-family: var(--font-mono); font-size: 14px; font-weight: 800; color: #fef3c7;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+    }
+
+    /* 10-slot bet chips on green felt */
+    .felt-bet {
+      position: absolute; z-index: 6; transform: translate(-50%, -50%);
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 9px 2px 4px; border-radius: 999px;
+      background: rgba(252, 249, 242, 0.94); color: #14171a;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5); border: 1px solid rgba(212,170,94,0.7);
+    }
+    .felt-bet.hidden { display: none; }
+    .felt-bet.allin-bet { background: #7f1d1d; color: #fef2f2; border-color: #fca5a5; }
+    .felt-bet.bump { animation: chipPush 0.22s ease; }
+    .felt-bet.pos-0 { left: 50%; top: 77%; }
+    .felt-bet.pos-1 { left: 30%; top: 74%; }
+    .felt-bet.pos-2 { left: 20%; top: 59%; }
+    .felt-bet.pos-3 { left: 20%; top: 37%; }
+    .felt-bet.pos-4 { left: 31%; top: 22%; }
+    .felt-bet.pos-5 { left: 50%; top: 20%; }
+    .felt-bet.pos-6 { left: 69%; top: 22%; }
+    .felt-bet.pos-7 { left: 80%; top: 37%; }
+    .felt-bet.pos-8 { left: 80%; top: 59%; }
+    .felt-bet.pos-9 { left: 70%; top: 74%; }
+
+    .dealer-puck {
+      position: absolute; z-index: 7; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; border-radius: 50%;
+      background: linear-gradient(145deg, #fff8dc, #d4aa5e); color: #1a1104;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 900;
+      display: grid; place-items: center; border: 1.5px solid #fff;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.6); transition: left 0.25s, top 0.25s;
+    }
+    .dealer-puck.pos-0 { left: 59%; top: 82%; }
+    .dealer-puck.pos-1 { left: 22%; top: 78%; }
+    .dealer-puck.pos-2 { left: 13%; top: 65%; }
+    .dealer-puck.pos-3 { left: 13%; top: 31%; }
+    .dealer-puck.pos-4 { left: 22%; top: 18%; }
+    .dealer-puck.pos-5 { left: 59%; top: 15%; }
+    .dealer-puck.pos-6 { left: 78%; top: 18%; }
+    .dealer-puck.pos-7 { left: 87%; top: 31%; }
+    .dealer-puck.pos-8 { left: 87%; top: 65%; }
+    .dealer-puck.pos-9 { left: 78%; top: 78%; }
+
+    /* 10 Rail Seats around the oval perimeter */
+    .seat-anchor { position: absolute; transform: translate(-50%, -50%); z-index: 8; }
+    .seat-anchor.pos-0 { left: 50%; top: 92%; }
+    .seat-anchor.pos-1 { left: 16%; top: 87%; }
+    .seat-anchor.pos-2 { left: 0; top: 63%; transform: translate(0, -50%); }
+    .seat-anchor.pos-3 { left: 0; top: 33%; transform: translate(0, -50%); }
+    .seat-anchor.pos-4 { left: 23%; top: 11%; }
+    .seat-anchor.pos-5 { left: 50%; top: 9%; }
+    .seat-anchor.pos-6 { left: 77%; top: 11%; }
+    .seat-anchor.pos-7 { right: 0; left: auto; top: 33%; transform: translate(0, -50%); }
+    .seat-anchor.pos-8 { right: 0; left: auto; top: 63%; transform: translate(0, -50%); }
+    .seat-anchor.pos-9 { left: 84%; top: 87%; }
+
+    .seat-wrap { display: flex; align-items: center; gap: 7px; transition: opacity 0.22s, filter 0.22s; }
+    .seat-wrap.vertical { flex-direction: column; gap: 4px; }
+    .seat-wrap.reverse { flex-direction: row-reverse; }
+    .seat-wrap.folded { opacity: 0.40; }
+    .seat-wrap.loser { opacity: 0.46; filter: saturate(0.65); }
+    .seat-wrap.winner { opacity: 1; z-index: 12; }
+    .seat-wrap.winner .card {
+      transform: translateY(-4px);
+      box-shadow: 0 0 0 2px #fde047, 0 10px 22px rgba(74, 222, 128, 0.5);
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .seat-box {
+      position: relative; min-width: 126px; padding: 7px 9px; border-radius: 12px;
+      background: rgba(15, 13, 11, 0.92); border: 1.5px solid rgba(212, 170, 94, 0.34);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.58);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .table-stage.compact-ring .seat-box { min-width: 108px; padding: 5px 7px; }
+    .table-stage.compact-ring .seat-name { font-size: 11px; }
+    .table-stage.compact-ring .seat-stack { font-size: 12.5px; }
+    .seat-box.turn { border-color: #fde047; box-shadow: 0 0 20px rgba(253, 224, 71, 0.45); }
+    .seat-box.hot-attn { border-color: #f59e0b; box-shadow: 0 0 18px rgba(245, 158, 11, 0.48); }
+    .seat-box.winner {
+      background: linear-gradient(155deg, rgba(20, 92, 60, 0.96), rgba(11, 32, 23, 0.96));
+      border: 2.5px solid #4ade80;
+      box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.32), 0 0 30px rgba(74, 222, 128, 0.72);
+      animation: winPulse 1.6s ease-in-out infinite;
+    }
+    .seat-box.winner .seat-name { color: #fef9c3; }
+    .seat-box.winner .seat-role { color: #fde047; font-weight: 700; }
+    @keyframes winPulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.30), 0 0 26px rgba(74, 222, 128, 0.65); }
+      50% { box-shadow: 0 0 0 5px rgba(253, 224, 71, 0.50), 0 0 38px rgba(74, 222, 128, 0.92); }
+    }
+
+    .seat-top { display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: 12px; }
+    .seat-name { font-weight: 700; color: var(--text); white-space: nowrap; }
+    .pos-pill { font-family: var(--font-mono); font-size: 9.5px; padding: 1px 5px; border-radius: 5px; background: rgba(142,229,190,0.16); color: #8ee5be; }
+    .seat-sub { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+    .seat-role { font-size: 9.8px; color: var(--muted); }
+    .seat-stack { font-family: var(--font-mono); font-size: 13.5px; font-weight: 800; color: var(--brass); }
+    .attn-pill { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; color: #fbbf24; background: rgba(245, 158, 11, 0.16); padding: 1px 5px; border-radius: 999px; }
+
+    .action-tag {
+      position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+      padding: 1px 8px; border-radius: 999px; font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+      white-space: nowrap; animation: pop 0.18s ease; box-shadow: 0 3px 10px rgba(0,0,0,0.5);
+    }
+    .action-tag.fold { background: #3f1d20; color: #fca5a5; border: 1px solid #991b1b; }
+    .action-tag.check { background: #133c2e; color: #8ee5be; border: 1px solid #2d8f6b; }
+    .action-tag.bet { background: #5a3f15; color: #fef08a; border: 1px solid #d4aa5e; }
+    .action-tag.allin { background: #991b1b; color: #fff; border: 1px solid #fca5a5; }
+    .action-tag.thinking { background: #1f2937; color: #fde047; border: 1px solid #fde047; }
+    .action-tag.win {
+      top: -14px; padding: 2px 10px; font-size: 11px; letter-spacing: 0.03em;
+      background: linear-gradient(135deg, #4ade80, #facc15);
+      color: #091c12; border: 1.5px solid #fef9c3;
+      box-shadow: 0 4px 16px rgba(74, 222, 128, 0.65);
+    }
+
+    .cards { display: flex; gap: 4px; }
+    .card {
+      width: 34px; height: 48px; border-radius: 6px; background: var(--ivory); color: var(--ink);
+      position: relative; padding: 3px 4px; box-shadow: 0 6px 14px rgba(0,0,0,0.48);
+      border: 1px solid rgba(0,0,0,0.16); font-family: var(--font-mono); font-weight: 800;
+    }
+    .table-stage.compact-ring .card:not(.lg) { width: 28px; height: 40px; }
+    .card.lg { width: 52px; height: 74px; border-radius: 8px; padding: 4px 6px; }
+    .card.red { color: var(--crimson); }
+    .card .rk { display: block; font-size: 11px; line-height: 1; }
+    .card.lg .rk { font-size: 15px; }
+    .card .sm { display: block; font-size: 10px; line-height: 1; }
+    .card.lg .sm { font-size: 13px; }
+    .card .bg { position: absolute; right: 4px; bottom: 1px; font-size: 16px; opacity: 0.9; }
+    .card.lg .bg { font-size: 26px; right: 6px; bottom: 2px; }
+    .card.back {
+      background: repeating-linear-gradient(135deg, #273b56 0 4px, #1c2c42 4px 8px);
+      border: 1.5px solid #cbd5e1;
+    }
+    .card.placeholder { background: rgba(255,255,255,0.05); border: 1px dashed rgba(212,170,94,0.28); box-shadow: none; }
+
+    .result-box {
+      padding: 8px 16px; border-radius: 10px; background: rgba(16, 14, 12, 0.92);
+      border: 1px solid var(--brass); text-align: center; font-size: 13px; font-weight: 700;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.55);
+    }
+    .result-box .sub { font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+
+    @keyframes pop { from { opacity: 0; transform: translateX(-50%) scale(0.9); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+    @keyframes chipPush { from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+
+    .dock {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .act-btn {
+      border: 1px solid transparent; border-radius: 10px; padding: 10px 15px; font-size: 13px; font-weight: 600;
+      color: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    }
+    .act-btn:hover { filter: brightness(1.12); }
+    .act-btn .kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,0.3); }
+    .act-fold { background: linear-gradient(135deg, #6b2429, #49161a); }
+    .act-call { background: linear-gradient(135deg, #1f5c48, #143f31); }
+    .act-bet { background: linear-gradient(135deg, #9a712c, #6e4e1b); }
+    .act-allin { background: linear-gradient(135deg, #b83227, #7d1912); }
+    .act-next { background: linear-gradient(135deg, #c89d4e, #946d28); color: #171107; padding: 11px 26px; }
+    .custom-bet-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+      padding-top: 8px; border-top: 1px dashed rgba(212,170,94,0.22);
+    }
+    .custom-bet-bar.hidden { display: none; }
+    .bet-slider {
+      width: 220px; accent-color: var(--brass); cursor: pointer;
+    }
+    .bet-num {
+      width: 72px; padding: 5px 8px; border-radius: 7px;
+      background: #100e0c; border: 1px solid var(--border); color: var(--text);
+      font-family: var(--font-mono); font-size: 13px; font-weight: 700; text-align: center;
+    }
+    .bet-readout { font-family: var(--font-mono); font-size: 11.5px; color: #8ee5be; min-width: 196px; text-align: center; }
+    .act-custom {
+      background: linear-gradient(135deg, #c89d4e, #8d661e); color: #171107;
+      border: 1px solid #f3d284; border-radius: 9px; padding: 7px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .act-custom:hover { filter: brightness(1.08); }
+
+    .sidebar { display: flex; flex-direction: column; gap: 11px; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .panel h3 { font-size: 12.6px; color: var(--brass); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 76px 1fr 40px; align-items: center; gap: 8px; font-size: 12px; }
+    .bar-row.chosen { color: var(--brass); font-weight: 700; }
+    .bar-row.illegal { opacity: 0.3; }
+    .track { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2d8f6b, #d4aa5e); }
+    .log-list { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-family: var(--font-mono); color: var(--muted); max-height: 150px; overflow-y: auto; }
+    .log-item.me { color: #8ee5be; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .kpi { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.06); border-radius: 9px; padding: 6px 5px; text-align: center; }
+    .kpi .k { font-size: 10px; color: var(--muted); }
+    .kpi .v { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--text); margin-top: 2px; }
+    .feat-chips { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .feat-chip { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border: 1px solid rgba(212,170,94,0.16); border-radius: 8px; padding: 4px 8px; font-size: 11px; }
+    .feat-chip span { color: var(--muted); }
+    .feat-chip b { font-family: var(--font-mono); color: #8ee5be; }
+    .style-pill { display: inline-block; padding: 2px 8px; border-radius: 7px; background: rgba(212,170,94,0.14); border: 1px solid rgba(212,170,94,0.38); color: #f6dfaa; font-size: 11px; font-weight: 700; }
+    .meter-row { display: grid; grid-template-columns: 78px 1fr 38px; align-items: center; gap: 7px; font-size: 11.2px; }
+    .meter-val { font-family: var(--font-mono); text-align: right; color: var(--muted); }
+    .cos-row { display: grid; grid-template-columns: 116px 1fr 50px; align-items: center; gap: 7px; font-size: 11.2px; }
+    .cos-row.gen-row { color: #fef08a; font-weight: 700; }
+    .cos-track { position: relative; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.07); }
+    .cos-zero { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,0.35); }
+    .cos-bar { position: absolute; top: 1px; bottom: 1px; border-radius: 999px; }
+    .cos-bar.pos { background: #34d399; }
+    .cos-bar.neg { background: #f87171; }
+    .vec-strip { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 34px; padding: 4px 5px; border-radius: 7px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.07); }
+    .vec-col { position: relative; height: 100%; }
+    .vec-bar { position: absolute; width: 100%; border-radius: 1.5px; }
+    .attn-row { display: grid; grid-template-columns: 68px 56px 1fr 34px; align-items: center; gap: 6px; font-size: 11px; }
+    .attn-row.dim { opacity: 0.35; }
+    .mini-tabs { display: inline-flex; gap: 4px; }
+    .mini-tab { border: 1px solid var(--border); background: rgba(255,255,255,0.03); color: var(--muted); border-radius: 6px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+    .mini-tab.active { background: rgba(212,170,94,0.22); color: #fef08a; border-color: var(--brass); }
+    .spark-wrap svg { width: 100%; height: 46px; display: block; }
+
+    @media (max-width: 1080px) {
+      .wrap { grid-template-columns: 1fr; }
+      .table-stage { height: 560px; }
+      .felt-shell { inset: 48px 50px 52px 50px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>POKER LAB · 2-10P UNIFIED DIN ARENA</h1>
+    <div class="seat-switcher" id="seat-switcher">
+      <button class="sw-btn" data-np="2" onclick="setPlayers(2)">2人单挑</button>
+      <button class="sw-btn" data-np="4" onclick="setPlayers(4)">4人桌</button>
+      <button class="sw-btn" data-np="6" onclick="setPlayers(6)">6人桌</button>
+      <button class="sw-btn" data-np="9" onclick="setPlayers(9)">9人满桌</button>
+      <button class="sw-btn" data-np="10" onclick="setPlayers(10)">10人满桌</button>
+    </div>
+    <div class="meta" id="top-meta">加载中...</div>
+  </header>
+
+  <main class="wrap">
+    <section class="arena">
+      <div class="table-stage" id="table-stage">
+        <div class="felt-shell">
+          <div class="felt">
+            <div class="board-center">
+              <div class="street-bar">
+                <span class="st" id="street-tag">PREFLOP</span>
+                <span id="hand-tag">第 1 手</span>
+              </div>
+              <div class="cards" id="board-cards"></div>
+              <div class="pot-chip-pill">
+                <span class="chip-disc gold"></span>
+                <span id="pot-val">3</span>
+              </div>
+              <div id="result-box"></div>
+            </div>
+
+            <div class="felt-bet pos-0 hidden" id="bet-0"></div>
+            <div class="felt-bet pos-1 hidden" id="bet-1"></div>
+            <div class="felt-bet pos-2 hidden" id="bet-2"></div>
+            <div class="felt-bet pos-3 hidden" id="bet-3"></div>
+            <div class="felt-bet pos-4 hidden" id="bet-4"></div>
+            <div class="felt-bet pos-5 hidden" id="bet-5"></div>
+            <div class="felt-bet pos-6 hidden" id="bet-6"></div>
+            <div class="felt-bet pos-7 hidden" id="bet-7"></div>
+            <div class="felt-bet pos-8 hidden" id="bet-8"></div>
+            <div class="felt-bet pos-9 hidden" id="bet-9"></div>
+            <div class="dealer-puck pos-0" id="dealer-puck">D</div>
+          </div>
+        </div>
+
+        <div class="seat-anchor pos-0" id="seat-0"></div>
+        <div class="seat-anchor pos-1" id="seat-1"></div>
+        <div class="seat-anchor pos-2" id="seat-2"></div>
+        <div class="seat-anchor pos-3" id="seat-3"></div>
+        <div class="seat-anchor pos-4" id="seat-4"></div>
+        <div class="seat-anchor pos-5" id="seat-5"></div>
+        <div class="seat-anchor pos-6" id="seat-6"></div>
+        <div class="seat-anchor pos-7" id="seat-7"></div>
+        <div class="seat-anchor pos-8" id="seat-8"></div>
+        <div class="seat-anchor pos-9" id="seat-9"></div>
+      </div>
+
+      <div class="dock">
+        <div class="btn-row" id="action-buttons"></div>
+        <div class="custom-bet-bar hidden" id="custom-bet-bar">
+          <span style="font-size:11.5px;color:var(--muted);">自由下注</span>
+          <input type="range" class="bet-slider" id="bet-slider" min="2" max="200" step="1" value="10" oninput="syncCustomBet(this.value)" />
+          <input type="number" class="bet-num" id="bet-num" min="2" max="200" step="1" value="10" oninput="syncCustomBet(this.value)" />
+          <span class="bet-readout" id="bet-readout"></span>
+          <button class="act-custom" onclick="submitCustomBet()">确认下注</button>
+        </div>
+        <div style="text-align:center;font-size:12px;color:#8ee5be;font-family:var(--font-mono)" id="status-banner"></div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="panel">
+        <h3><span>DIN Target Attention 实时透视</span><span style="color:var(--muted);font-family:var(--font-mono);font-size:11px" id="din-actor">--</span></h3>
+        <div class="feat-chips" id="hero-feats"></div>
+        <div id="din-probs"></div>
+        <div style="border-top:1px dashed rgba(255,255,255,0.09);padding-top:7px;">
+          <div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">动态注目分配（已弃牌座位严格 0%）</div>
+          <div id="din-attn-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3><span>DIN 门控 LoRA &amp; Embedding 相似度</span>
+          <span class="mini-tabs">
+            <button class="mini-tab active" id="embTabHuman" onclick="setEmbRef('human')">我的画像 #1</button>
+            <button class="mini-tab" id="embTabGen" onclick="setEmbRef('generalized')">通用先验 #0</button>
+          </span>
+        </h3>
+        <div style="font-size:10.8px;color:var(--muted);line-height:1.45;" id="emb-desc"></div>
+        <div id="emb-sims" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font:600 10px var(--font-mono);color:var(--muted);margin-bottom:3px;">
+            <span id="emb-vec-title">16 维权重指纹</span>
+            <span id="emb-meta-txt"></span>
+          </div>
+          <div class="vec-strip" id="emb-vec-strip"></div>
+        </div>
+        <div style="display:flex;gap:6px;justify-content:flex-end;">
+          <span style="margin-right:auto;font:500 10.5px var(--font-mono);color:#8ee5be;align-self:center;">每手结束自动微调</span>
+          <button class="mini-tab" onclick="resetProfile()">重置画像</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3><span>你的牌风画像与盈亏走势</span><span class="style-pill" id="prof-style">观察中</span></h3>
+        <div class="kpi-grid" id="prof-kpis"></div>
+        <div id="prof-meters" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div class="spark-wrap" id="prof-spark"></div>
+      </div>
+
+      <div class="panel">
+        <h3><span>本手行动记录</span><span style="color:var(--muted);font-family:var(--font-mono);font-size:11px" id="raw-meta">0 手</span></h3>
+        <div class="log-list" id="hand-log"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    let state = null;
+    let busy = false;
+    let embRef = "human";
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const prevHtml = new Map();
+
+    const LAYOUT_SLOTS = {
+      2: [0, 5],
+      3: [0, 3, 7],
+      4: [0, 2, 5, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 7, 8],
+      7: [0, 1, 3, 4, 6, 7, 9],
+      8: [0, 1, 2, 4, 5, 6, 8, 9],
+      9: [0, 1, 2, 3, 4, 6, 7, 8, 9],
+      10: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    };
+
+    function setHtmlIfChanged(id, html) {
+      if (prevHtml.get(id) === html) return false;
+      prevHtml.set(id, html);
+      document.getElementById(id).innerHTML = html;
+      return true;
+    }
+
+    function cardHtml(c, lg = false) {
+      const cls = lg ? "card lg" : "card";
+      if (c.hidden) return `<div class="${cls} back"></div>`;
+      return `<div class="${cls} ${c.color}"><span class="rk">${c.rank}</span><span class="sm">${c.suit}</span><span class="bg">${c.suit}</span></div>`;
+    }
+
+    function shortActionLabel(s) {
+      if (s.is_thinking) return { text: "思考中...", tone: "thinking" };
+      if (!s.bubble) return null;
+      const t = s.bubble.text;
+      if (s.bubble.tone === "fold") return { text: "Fold", tone: "fold" };
+      if (s.bubble.tone === "allin") return { text: "ALL-IN", tone: "allin" };
+      if (t.includes("过牌")) return { text: "Check", tone: "check" };
+      if (t.includes("跟注")) return { text: "Call", tone: "check" };
+      if (t.includes("加注")) return { text: "Raise", tone: "bet" };
+      return { text: "Bet", tone: "bet" };
+    }
+
+    function renderSeat(s) {
+      const isHuman = s.seat === 0;
+      const slot = s.visualSlot;
+      const isRightSide = slot === 7 || slot === 8 || slot === 9;
+      const isVertical = slot === 4 || slot === 5 || slot === 6;
+      const isWin = state.done && s.is_winner;
+      const isLoser = state.done && !s.is_winner && !s.folded;
+      const wrapCls = [
+        "seat-wrap",
+        s.folded ? "folded" : "",
+        isLoser ? "loser" : "",
+        isWin ? "winner" : "",
+        isVertical ? "vertical" : "",
+        isRightSide ? "reverse" : "",
+      ].filter(Boolean).join(" ");
+      const boxCls = [
+        "seat-box",
+        (!state.done && (s.is_turn || s.is_thinking)) ? "turn" : "",
+        (!state.done && s.attention_weight && s.attention_weight >= 0.30 && !s.folded) ? "hot-attn" : "",
+        isWin ? "winner" : "",
+      ].filter(Boolean).join(" ");
+
+      let tagHtml = "";
+      if (isWin) {
+        const gain = s.delta > 0 ? ` +${s.delta}` : "";
+        tagHtml = `<div class="action-tag win">★ WIN${gain}</div>`;
+      } else {
+        const act = shortActionLabel(s);
+        if (act) tagHtml = `<div class="action-tag ${act.tone}">${act.text}</div>`;
+      }
+      const attnHtml = (!state.done && typeof s.attention_weight === "number" && s.attention_weight > 0.005)
+        ? `<span class="attn-pill">注目 ${Math.round(s.attention_weight * 100)}%</span>` : "";
+      const deltaHtml = (state.done && s.delta !== 0)
+        ? `<span style="color:${s.delta > 0 ? "var(--win)" : "var(--lose)"};font-family:var(--font-mono);font-size:11.5px;font-weight:800">${s.delta > 0 ? "+" : ""}${s.delta}</span>` : "";
+      const roleText = s.hand_name ? s.hand_name : s.role;
+
+      return `
+        <div class="${wrapCls}">
+          <div class="${boxCls}">
+            ${tagHtml}
+            <div class="seat-top">
+              <span class="seat-name">${s.name}</span>
+              <span class="pos-pill">${s.position}</span>
+            </div>
+            <div class="seat-sub">
+              <span class="seat-role">${roleText}</span>
+              ${attnHtml}
+            </div>
+            <div class="seat-sub">
+              <span class="seat-stack">${s.stack}</span>
+              ${deltaHtml}
+            </div>
+          </div>
+          <div class="cards">${s.cards.map((c) => cardHtml(c, isHuman)).join("")}</div>
+        </div>`;
+    }
+
+    function render(s) {
+      state = s;
+      const np = s.num_players || s.seats.length || 6;
+      const slotMap = LAYOUT_SLOTS[np] || LAYOUT_SLOTS[6];
+      document.getElementById("table-stage").classList.toggle("compact-ring", np >= 8);
+      document.querySelectorAll("#seat-switcher .sw-btn").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.np) === np);
+      });
+      document.getElementById("top-meta").textContent =
+        `${np}人桌 · 权重: ${s.meta.ckpt} · 本场净胜: ${s.meta.session_chips >= 0 ? "+" : ""}${s.meta.session_chips} 筹码`;
+      document.getElementById("street-tag").textContent = s.street_name;
+      document.getElementById("pot-val").textContent = `底池 ${s.pot}`;
+      document.getElementById("hand-tag").textContent = `第 ${s.hand_num} 手`;
+
+      const activeSlots = new Set(slotMap);
+      for (let slot = 0; slot < 10; slot++) {
+        if (!activeSlots.has(slot)) {
+          setHtmlIfChanged(`seat-${slot}`, "");
+          const betEl = document.getElementById(`bet-${slot}`);
+          prevHtml.set(`bet-${slot}`, "");
+          betEl.className = `felt-bet pos-${slot} hidden`;
+          betEl.innerHTML = "";
+        }
+      }
+
+      s.seats.forEach((seatObj, idx) => {
+        const slot = slotMap[idx];
+        seatObj.visualSlot = slot;
+        setHtmlIfChanged(`seat-${slot}`, renderSeat(seatObj));
+        const betId = `bet-${slot}`;
+        const betEl = document.getElementById(betId);
+        if (seatObj.street_contrib > 0) {
+          const discCls = seatObj.all_in ? "chip-disc red" : "chip-disc";
+          const betHtml = `<span class="${discCls}"></span><span>${seatObj.street_contrib}</span>`;
+          const changed = setHtmlIfChanged(betId, betHtml);
+          betEl.className = `felt-bet pos-${slot}${seatObj.all_in ? " allin-bet" : ""}${changed ? " bump" : ""}`;
+        } else {
+          prevHtml.set(betId, "");
+          betEl.className = `felt-bet pos-${slot} hidden`;
+          betEl.innerHTML = "";
+        }
+        if (seatObj.is_dealer) {
+          document.getElementById("dealer-puck").className = `dealer-puck pos-${slot}`;
+        }
+      });
+
+      const board = s.board.map((c) => cardHtml(c, true));
+      while (board.length < 5) board.push(`<div class="card lg placeholder"></div>`);
+      setHtmlIfChanged("board-cards", board.join(""));
+
+      if (s.result) {
+        const hd = s.result.human_delta;
+        const hdTxt = hd === 0 ? "本手平局 0" : `本手你 ${hd > 0 ? "+" : ""}${hd} 筹码`;
+        const hdCol = hd > 0 ? "var(--win)" : (hd < 0 ? "var(--lose)" : "var(--text)");
+        const sub = s.result.side_pots.length > 1
+          ? s.result.side_pots.map((p, i) => `${i === 0 ? "主池" : "边池" + i} ${p.amount} → ${p.winners.join("/")}`).join(" · ")
+          : (s.result.showdown ? "摊牌结算" : "其余玩家弃牌");
+        setHtmlIfChanged("result-box", `<div class="result-box"><span style="color:${hdCol}">${hdTxt}</span><div class="sub">${sub}</div></div>`);
+      } else {
+        setHtmlIfChanged("result-box", "");
+      }
+
+      let actHtml = "";
+      const cbBar = document.getElementById("custom-bet-bar");
+      if (s.thinking_seat !== null) {
+        actHtml = `<div style="color:var(--muted);font-size:13px;padding:8px 0;">其他座位行动中...</div>`;
+        cbBar.classList.add("hidden");
+      } else if (s.done) {
+        actHtml = `<button class="act-btn act-next" onclick="newHand()"><span class="kbd">Enter</span> 发下一手</button>`;
+        cbBar.classList.add("hidden");
+      } else {
+        const btns = [];
+        const foldA = s.legal_actions.find((a) => a.id === 0);
+        const callA = s.legal_actions.find((a) => a.id === 1);
+        const allinA = s.legal_actions.find((a) => a.id === 5);
+        if (foldA) btns.push(`<button class="act-btn act-fold" onclick="sendAction(0)"><span class="kbd">0</span> ${foldA.label}</button>`);
+        if (callA) btns.push(`<button class="act-btn act-call" onclick="sendAction(1)"><span class="kbd">1</span> ${callA.label}</button>`);
+        if (s.custom_bet && s.custom_bet.presets.length > 0) {
+          const cb = s.custom_bet;
+          cb.presets.forEach((pr) => {
+            const lbl = cb.to_call === 0
+              ? `下注 ${pr.add_chips} (${pr.pct}%池)`
+              : (cb.street === 0 ? `加注到 ${pr.to_amount} (${pr.pct}%池)` : `加注到 ${pr.to_amount} (${pr.pct}%池)`);
+            btns.push(`<button class="act-btn act-bet" title="给对手底池赔率 ${pr.opp_odds_pct}%" onclick="sendCustomBet(${pr.add_chips})">${lbl}</button>`);
+          });
+        } else {
+          s.legal_actions.filter((a) => a.id >= 2 && a.id <= 4).forEach((a) => {
+            btns.push(`<button class="act-btn act-bet" onclick="sendAction(${a.id})">${a.label}</button>`);
+          });
+        }
+        if (allinA) btns.push(`<button class="act-btn act-allin" onclick="sendAction(5)"><span class="kbd">5</span> ${allinA.label}</button>`);
+        actHtml = btns.join("");
+
+        if (s.custom_bet && s.custom_bet.max_add > s.custom_bet.min_add) {
+          cbBar.classList.remove("hidden");
+          const cb = s.custom_bet;
+          const sl = document.getElementById("bet-slider");
+          const nm = document.getElementById("bet-num");
+          const defPreset = cb.presets.find((p) => p.pct === 50) || cb.presets[0];
+          const defVal = defPreset ? defPreset.add_chips : cb.min_add;
+          sl.min = cb.min_add; sl.max = cb.max_add;
+          nm.min = cb.min_add; nm.max = cb.max_add;
+          sl.value = defVal; nm.value = defVal;
+          updateCustomBetReadout(defVal);
+        } else {
+          cbBar.classList.add("hidden");
+        }
+      }
+      setHtmlIfChanged("action-buttons", actHtml);
+      document.getElementById("status-banner").textContent = s.status_banner || "";
+
+      if (s.din_focus) {
+        const entTxt = typeof s.din_focus.entropy === "number" ? ` · 熵 ${s.din_focus.entropy.toFixed(2)}` : "";
+        const gatePct = typeof s.din_focus.lora_gate === "number" ? Math.round(s.din_focus.lora_gate * 100) : 0;
+        document.getElementById("din-actor").textContent = `${s.din_focus.actor_name} · ${s.din_focus.value_bb >= 0 ? "+" : ""}${s.din_focus.value_bb}BB${entTxt} · LoRA门控 ${gatePct}%`;
+        document.getElementById("din-probs").innerHTML = s.din_focus.probs.map((p) => `
+          <div class="bar-row ${p.chosen ? "chosen" : ""} ${p.legal ? "" : "illegal"}">
+            <span>${p.name}</span>
+            <div class="track"><div class="fill" style="width:${(p.prob * 100).toFixed(1)}%"></div></div>
+            <span style="font-family:var(--font-mono);text-align:right">${Math.round(p.prob * 100)}%</span>
+          </div>`).join("");
+        const adet = (s.din_focus.attn_detail || []).slice(0, 6);
+        document.getElementById("din-attn-list").innerHTML = adet.map((a) => `
+          <div class="attn-row ${a.valid ? "" : "dim"}">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${a.name}</span>
+            <span style="color:var(--muted);font-size:10px;">${a.state}</span>
+            <div class="track"><div class="fill" style="width:${(a.weight * 100).toFixed(1)}%;background:${a.weight >= 0.30 ? "#f59e0b" : "#2d8f6b"}"></div></div>
+            <span style="font-family:var(--font-mono);text-align:right">${Math.round(a.weight * 100)}%</span>
+          </div>`).join("");
+      } else {
+        document.getElementById("din-actor").textContent = "等待 DIN-AI 行动";
+        document.getElementById("din-probs").innerHTML = "";
+        document.getElementById("din-attn-list").innerHTML = `<div style="font-size:11px;color:var(--muted);">待下一位 DIN-AI 行动后刷新注目权重</div>`;
+      }
+
+      if (s.hero_features) {
+        const hf = s.hero_features;
+        document.getElementById("hero-feats").innerHTML = `
+          <div class="feat-chip"><span>底池赔率</span><b>${hf.pot_odds_pct}%</b></div>
+          <div class="feat-chip"><span>有效 SPR</span><b>${hf.spr}</b></div>
+          <div class="feat-chip"><span>手牌强度</span><b>${hf.strength_pct}%</b></div>
+          <div class="feat-chip"><span>牌型 · 在池</span><b>${hf.made_name} · ${hf.active_players}人</b></div>`;
+      }
+
+      if (s.embeddings) renderEmbeddings(s.embeddings);
+      if (s.profile) renderProfile(s.profile);
+
+      document.getElementById("raw-meta").textContent = `已存 ${s.meta.recorded_hands} 手`;
+      document.getElementById("hand-log").innerHTML = s.hand_log.map((x) =>
+        `<div class="log-item ${x.is_human ? "me" : ""}">[${x.street}] ${x.actor}: ${x.text}</div>`
+      ).join("");
+    }
+
+    function renderEmbeddings(emb) {
+      const isH = embRef === "human";
+      document.getElementById("embTabHuman").classList.toggle("active", isH);
+      document.getElementById("embTabGen").classList.toggle("active", !isH);
+      const sims = isH ? emb.human_sims : emb.generalized_sims;
+      const vec = isH ? emb.human_vec : emb.generalized_vec;
+      document.getElementById("emb-desc").textContent = isH
+        ? `冻结基座，每手自动微调 ${emb.trainable_params}/${emb.total_params} 个个人参数（16维向量 + 注意力门控 LoRA 残差，弃牌时门控归 0%）；||ΔW||=${emb.lora_delta_norm}，距 #0 漂移 ${emb.drift_l2}。`
+        : `展示模型底座的「#0 通用先验 (Generalized)」与五类训练原型在 16 维空间中的余弦相似度（余弦越接近 +1 风格越近，-1 越相反）。`;
+      document.getElementById("emb-sims").innerHTML = sims.map((r) => {
+        const c = Math.max(-1, Math.min(1, r.cosine));
+        const pos = c >= 0;
+        const left = pos ? 50 : 50 - Math.abs(c) * 50;
+        const width = Math.abs(c) * 50;
+        const txtCol = pos ? "#34d399" : "#f87171";
+        return `<div class="cos-row ${r.key === "generalized" ? "gen-row" : ""}">
+          <span style="white-space:nowrap;">${r.label}</span>
+          <div class="cos-track"><div class="cos-zero"></div><div class="cos-bar ${pos ? "pos" : "neg"}" style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%"></div></div>
+          <span style="font-family:var(--font-mono);text-align:right;color:${txtCol};font-weight:700">${c >= 0 ? "+" : ""}${c.toFixed(3)}</span>
+        </div>`;
+      }).join("");
+      const maxAbs = Math.max(0.25, ...vec.map((x) => Math.abs(x)));
+      document.getElementById("emb-vec-title").textContent = isH ? "我的 16 维向量指纹 (#1)" : "通用先验 16 维指纹 (#0)";
+      document.getElementById("emb-meta-txt").textContent = isH
+        ? `已自动微调 ${emb.adapt_count} 次 · KL=${emb.last_kl.toFixed(3)}`
+        : `范数 L2=${Math.sqrt(vec.reduce((a, b) => a + b * b, 0)).toFixed(2)}`;
+      document.getElementById("emb-vec-strip").innerHTML = vec.map((v) => {
+        const h = Math.min(48, (Math.abs(v) / maxAbs) * 48);
+        const bg = v >= 0 ? (isH ? "#d4aa5e" : "#34d399") : "#f87171";
+        const st = v >= 0 ? `bottom:50%;height:${h.toFixed(1)}%;background:${bg};` : `top:50%;height:${h.toFixed(1)}%;background:${bg};`;
+        return `<div class="vec-col" title="${v.toFixed(3)}"><div class="vec-bar" style="${st}"></div></div>`;
+      }).join("");
+    }
+
+    function renderProfile(p) {
+      document.getElementById("prof-style").textContent = p.style;
+      const sCol = p.session_bb >= 0 ? "var(--win)" : "var(--lose)";
+      const nCol = p.net_bb >= 0 ? "var(--win)" : "var(--lose)";
+      document.getElementById("prof-kpis").innerHTML = `
+        <div class="kpi"><div class="k">累计手数</div><div class="v">${p.hands}</div></div>
+        <div class="kpi"><div class="k">本场净胜</div><div class="v" style="color:${sCol}">${p.session_bb >= 0 ? "+" : ""}${p.session_bb}BB</div></div>
+        <div class="kpi"><div class="k">历史净胜</div><div class="v" style="color:${nCol}">${p.net_bb >= 0 ? "+" : ""}${p.net_bb}BB</div></div>`;
+      const meters = [
+        ["入池率 VPIP", p.vpip],
+        ["面注弃牌", p.fold_to_bet],
+        ["激进度 AGG", p.aggression],
+        ["河牌诈唬", p.showdown_bluff],
+      ];
+      document.getElementById("prof-meters").innerHTML = meters.map(([lbl, val]) => `
+        <div class="meter-row">
+          <span>${lbl}</span>
+          <div class="track"><div class="fill" style="width:${(val * 100).toFixed(0)}%"></div></div>
+          <span class="meter-val">${Math.round(val * 100)}%</span>
+        </div>`).join("");
+      const hist = p.bb_history || [0];
+      const W = 280, H = 46, pad = 4;
+      const mn = Math.min(0, ...hist), mx = Math.max(0, ...hist);
+      const span = Math.max(2, mx - mn);
+      const yOf = (v) => pad + ((mx - v) / span) * (H - 2 * pad);
+      const xOf = (i) => hist.length <= 1 ? W / 2 : pad + (i / (hist.length - 1)) * (W - 2 * pad);
+      const pts = hist.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+      const y0 = yOf(0).toFixed(1);
+      const last = hist[hist.length - 1];
+      const stroke = last >= 0 ? "#4ade80" : "#f87171";
+      document.getElementById("prof-spark").innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}">
+          <line x1="${pad}" y1="${y0}" x2="${W - pad}" y2="${y0}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3"/>
+          <polyline fill="none" stroke="${stroke}" stroke-width="2" points="${pts}"/>
+          <circle cx="${xOf(hist.length - 1).toFixed(1)}" cy="${yOf(last).toFixed(1)}" r="3" fill="${stroke}"/>
+        </svg>`;
+    }
+
+    function setEmbRef(mode) {
+      embRef = mode;
+      if (state && state.embeddings) renderEmbeddings(state.embeddings);
+    }
+    function adaptNow() { post("/api/adapt"); }
+    function resetProfile() { post("/api/reset_profile"); }
+
+    async function playFrames(data) {
+      const frames = Array.isArray(data.frames) && data.frames.length > 0 ? data.frames : [data];
+      const delay = (state && state.num_players >= 8) ? 240 : 380;
+      for (let i = 0; i < frames.length; i++) {
+        render(frames[i]);
+        if (i < frames.length - 1) {
+          await sleep(frames[i].thinking_seat !== null ? Math.round(delay * 0.65) : delay);
+        }
+      }
+    }
+
+    async function post(url, body = {}) {
+      if (busy) return;
+      busy = true;
+      try {
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (res.ok) await playFrames(data);
+      } finally { busy = false; }
+    }
+    function sendAction(id) { post("/api/action", { action: id }); }
+    function sendCustomBet(addChips) { post("/api/action", { custom_bet: Number(addChips) }); }
+    function newHand() { post("/api/new_hand"); }
+    function setPlayers(n) { post("/api/set_players", { num_players: n }); }
+
+    function updateCustomBetReadout(val) {
+      if (!state || !state.custom_bet) return;
+      const cb = state.custom_bet;
+      const add = Math.max(cb.min_add, Math.min(cb.max_add, Math.round(Number(val) || cb.min_add)));
+      const toAmt = cb.my_street_contrib + add;
+      const potAfterCall = Math.max(1, cb.pot + cb.to_call);
+      const pct = Math.round(((add - cb.to_call) / potAfterCall) * 100);
+      const oppCall = Math.max(0, add - cb.to_call);
+      const oppOdds = oppCall > 0 ? ((oppCall / (cb.pot + add + oppCall)) * 100).toFixed(1) : "0.0";
+      const verb = add === cb.max_add ? `All-in ${add}` : (cb.to_call === 0 ? `下注 ${add}` : `加注到 ${toAmt}`);
+      document.getElementById("bet-readout").textContent = `${verb} · ${pct}%池 · 对手赔率 ${oppOdds}%`;
+    }
+    function syncCustomBet(val) {
+      if (!state || !state.custom_bet) return;
+      const cb = state.custom_bet;
+      const clamped = Math.max(cb.min_add, Math.min(cb.max_add, Math.round(Number(val) || cb.min_add)));
+      document.getElementById("bet-slider").value = clamped;
+      document.getElementById("bet-num").value = clamped;
+      updateCustomBetReadout(clamped);
+    }
+    function submitCustomBet() {
+      if (!state || !state.custom_bet) return;
+      const cb = state.custom_bet;
+      const val = Math.max(cb.min_add, Math.min(cb.max_add, Math.round(Number(document.getElementById("bet-num").value) || cb.min_add)));
+      sendCustomBet(val);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (!state || busy) return;
+      if (state.done && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); newHand(); }
+      else if (!state.done && /^[0-5]$/.test(e.key)) {
+        const id = Number(e.key);
+        if (state.legal_actions.some((a) => a.id === id)) sendAction(id);
+      }
+    });
+    fetch("/api/state").then((r) => r.json()).then(render);
+  </script>
+</body>
+</html>
